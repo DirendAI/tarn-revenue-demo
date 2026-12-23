@@ -35,7 +35,7 @@ docker push $IMAGE
 gcloud run deploy revenue-mcp --image $IMAGE --region $REGION \
   --no-invoker-iam-check --port 8000 --cpu 1 --memory 512Mi \
   --min-instances 0 --max-instances 1 --timeout 30 \
-  --set-env-vars TARN_MCP_RATE_LIMIT=60,TARN_MCP_QUERY_TIMEOUT_S=10
+  --set-env-vars TARN_MCP_RATE_LIMIT=600,TARN_MCP_QUERY_TIMEOUT_S=10
 ```
 
 The last command prints the service URL. The MCP address is that URL plus `/mcp`.
@@ -61,7 +61,9 @@ early if that starts to happen.
 ## What visitors can do
 
 List the semantic model and query its 8 metrics. There is no SQL tool, and
-nothing can be written. Each visitor can make 60 requests a minute.
+nothing can be written. Each IP address can make 600 requests a
+minute. Keep that high: everyone who connects from claude.ai shares
+[Anthropic's addresses](https://platform.claude.com/docs/en/api/ip-addresses).
 
 ## Later
 
