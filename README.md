@@ -102,7 +102,19 @@ tarn app                               # look at the layers, tests and lineage
 tarn semantic mcp --name revenue --print-config > .mcp.json   # then start `claude` here
 ```
 
-## Host the MCP server
+## Ask the live server
 
-[`DEPLOY.md`](DEPLOY.md) puts it on Google Cloud Run, so anyone can connect an AI
-assistant and ask questions about this data.
+The MCP server from this repo is online, with no login:
+
+```
+https://revenue-mcp-412531595979.europe-west1.run.app/mcp
+```
+
+- **Claude:** add it on the [connectors page](https://claude.ai/customize/connectors)
+  as a custom connector, with "No sign-in".
+- **Claude Code:** `claude mcp add --transport http revenue https://revenue-mcp-412531595979.europe-west1.run.app/mcp`
+
+Then ask: "Our data ends on 30 November 2026. Why did recurring revenue drop
+last month, and which customers caused it?"
+
+[`DEPLOY.md`](DEPLOY.md) shows how it is hosted on Google Cloud Run.
