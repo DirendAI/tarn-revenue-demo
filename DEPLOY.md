@@ -1,62 +1,71 @@
-# Host the MCP server for anyone to try
+# Host the MCP server on Google Cloud Run
 
-This puts the demo at `https://revenue-tarn.dirend.ai/mcp`, open to any MCP
-client without a login. It takes about 15 minutes and one small server.
+This gives the demo a public URL that anyone can add to an MCP client, without
+a login. Cloud Run handles HTTPS and stops the server when nobody uses it.
 
-The server holds only the finished gold table and the semantic model: no
+The image holds only the finished gold table and the semantic model: no
 database, no pipeline and no raw data.
 
 ## You need
 
-- **A server** with Docker, a public IPv4 address, at least 2 GB of RAM and
-  10 GB of free disk. The cheapest Hetzner Cloud plan with 2 GB is enough.
-  Open ports 22, 80 and 443, and run nothing else on 80 and 443.
-- **A DNS record:** type `A`, name `revenue-tarn`, pointing at the server.
-  In Cloudflare, choose **DNS only** (grey cloud). Behind Cloudflare's proxy
-  all visitors would share one rate limit.
-- **A GitHub token:** fine-grained, with *Contents: Read-only* on
-  `DirendAI/tarn`. It is used only to build the image. The running containers
-  don't have it.
+- A Google Cloud project with billing turned on.
+- A GitHub token: fine-grained, with *Contents: Read-only* on `DirendAI/tarn`.
+  It is used only to build the image and isn't stored in it.
 
-## Start it
+## Deploy
 
-On the server:
+Open [Cloud Shell](https://shell.cloud.google.com), which already has Docker
+and `gcloud`, and run:
 
 ```bash
-curl -fsSL https://get.docker.com | sh            # skip if Docker is installed
-git clone https://github.com/DirendAI/tarn-revenue-demo.git /opt/revenue-demo
-cd /opt/revenue-demo/deploy
-cp .env.example .env && chmod 600 .env
-nano .env                                         # set GITHUB_TOKEN
-docker compose up -d --build                      # a few minutes the first time
+gcloud config set project <your project ID>
+read -rs GITHUB_TOKEN && export GITHUB_TOKEN      # paste the token, then press Enter
+
+git clone https://github.com/DirendAI/tarn-revenue-demo.git && cd tarn-revenue-demo
+REGION=europe-west1
+IMAGE=$REGION-docker.pkg.dev/$(gcloud config get-value project)/demo/revenue-mcp
+
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com
+gcloud artifacts repositories create demo --repository-format=docker --location=$REGION
+gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
+
+docker build --secret id=github_token,env=GITHUB_TOKEN -t $IMAGE .
+docker push $IMAGE
+
+gcloud run deploy revenue-mcp --image $IMAGE --region $REGION \
+  --no-invoker-iam-check --port 8000 --cpu 1 --memory 512Mi \
+  --min-instances 0 --max-instances 1 --timeout 30 \
+  --set-env-vars TARN_MCP_RATE_LIMIT=60,TARN_MCP_QUERY_TIMEOUT_S=10
 ```
 
-Caddy gets the HTTPS certificate on its own once DNS points at the server.
+The last command prints the service URL. The MCP address is that URL plus `/mcp`.
 
 ## Check it
 
-Open `https://revenue-tarn.dirend.ai`. It shows the MCP URL and two sample
-questions. Then add `https://revenue-tarn.dirend.ai/mcp` to Claude as a custom
-connector, without authentication, and ask the first question. The answer
-should say that MRR fell by €10,893, from €111,999 to €101,106.
+Add the MCP address to Claude as a custom connector, without authentication,
+and ask:
+
+> Our data ends on 30 November 2026. Why did recurring revenue drop last
+> month, and which customers caused it?
+
+The answer should say that MRR fell by €10,893, from €111,999 to €101,106.
+
+## What it costs
+
+Cloud Run bills only while a request is running, and its monthly free tier
+covers about 50 hours of that. `--max-instances 1` limits the worst case:
+one instance busy all month costs about $60. A
+[budget alert](https://console.cloud.google.com/billing/budgets) tells you
+early if that starts to happen.
 
 ## What visitors can do
 
-- List the semantic model and query its 8 metrics. There is no SQL tool, and
-  nothing can be written.
-- 60 requests a minute each, 10 seconds per query and 64 KB per request.
-- The container is read-only, runs without root and has 512 MB of memory.
-
-To see what people ask for, read the query log. It has the metrics and
-dimensions of each query, but not the visitor's question or address:
-
-```bash
-docker compose exec mcp sh -c 'cat /state/logs/*.log'
-```
+List the semantic model and query its 8 metrics. There is no SQL tool, and
+nothing can be written. Each visitor can make 60 requests a minute.
 
 ## Later
 
-- **Update:** `git pull && docker compose up -d --build`
-- **Stop:** `docker compose down`, then delete the DNS record.
+- **Update:** `git pull`, then run the build, push and deploy commands again.
+- **Take it offline:** `gcloud run services delete revenue-mcp --region europe-west1`
 - **New numbers:** after running the pipeline again, copy
-  `lake/gold/fct_mrr_monthly/data.parquet` into `deploy/gold/fct_mrr_monthly/`.
+  `lake/gold/fct_mrr_monthly/data.parquet` into `gold/fct_mrr_monthly/`.

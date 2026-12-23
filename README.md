@@ -71,5 +71,5 @@ tarn semantic mcp --name revenue --print-config > .mcp.json   # then start `clau
 
 ## Host the MCP server
 
-[`DEPLOY.md`](DEPLOY.md) puts it on a small server, so anyone can connect an
-AI assistant and ask questions about this data.
+[`DEPLOY.md`](DEPLOY.md) puts it on Google Cloud Run, so anyone can connect an AI
+assistant and ask questions about this data.
