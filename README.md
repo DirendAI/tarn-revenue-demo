@@ -11,6 +11,39 @@ The problems in the data are planted, so the right answer is known:
 
 ![The dashboard an agent built over MCP](dashboard.png)
 
+## How it fits together
+
+```mermaid
+flowchart TB
+  agent["AI agent<br>with Tarn's skills"] -->|writes| files["YAML files<br>config.yml, catalog/, semantic/"]
+  files -->|tarn validate, then run| pipeline
+
+  subgraph pipeline["Pipeline, on your machine or any orchestrator"]
+    direction LR
+    sources["Sources<br>billing and CRM exports,<br>app Postgres"] -->|dlt| bronze["Bronze<br>6 raw tables"]
+    bronze -->|dbt| silver["Silver<br>9 models"]
+    silver -->|dbt| gold["Gold<br>fct_mrr_monthly"]
+  end
+
+  pipeline -->|gold table, copied into the image| cloud
+
+  subgraph cloud["MCP server, on Google Cloud Run"]
+    direction LR
+    copy["Gold table"] --> ossie["Apache Ossie model<br>8 metrics"] --> mcp["Tarn MCP server<br>read-only, no SQL"]
+  end
+
+  cloud -->|answers| client["Claude or another MCP client"]
+```
+
+- **The agent writes files and runs commands.** Everything it builds is YAML
+  you can review in git. `tarn validate` and `tarn semantic validate` check
+  the files, and `tarn run-layers --test` runs the dbt tests on the data.
+- **The pipeline runs where you want.** Here it ran on one machine and wrote
+  Parquet files. Any scheduler that can run a command can run it.
+- **Cloud Run only answers questions.** It has the finished gold table and the
+  semantic model, and never runs the pipeline. New numbers need a new pipeline
+  run and a new image, as described in [`DEPLOY.md`](DEPLOY.md).
+
 ## What the agent built
 
 | Layer | Where | What |
