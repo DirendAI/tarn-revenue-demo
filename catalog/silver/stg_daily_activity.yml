@@ -1,0 +1,18 @@
+name: stg_daily_activity
+layer: staging
+materialization: table
+description: One row per workspace and day.
+sql: |
+  select workspace_id, cast(day as date) as activity_date, active_users, api_calls
+  from {{ tarn_bronze('daily_activity', 'app') }}
+tests:
+  - {test: not_null, column: activity_date}
+  - {test: relationships, column: workspace_id, to: stg_workspaces, field: workspace_id}
+custom_tests:
+  - name: one_row_per_workspace_day
+    sql: |
+      select workspace_id, activity_date from {{ ref('stg_daily_activity') }}
+      group by 1, 2 having count(*) > 1
+  - name: no_negative_usage
+    sql: |
+      select * from {{ ref('stg_daily_activity') }} where active_users < 0 or api_calls < 0

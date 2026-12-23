@@ -1,0 +1,31 @@
+name: int_subscriptions
+layer: intermediate
+materialization: table
+description: |
+  One row per paying subscription (trials and @lumora.example test accounts excluded), keyed to the company.
+  A company that moved to a new billing account keeps one customer_id, so the move is not churn.
+sql: |
+  select
+    s.subscription_id,
+    b.domain as customer_id,
+    s.billing_customer_id,
+    s.plan,
+    s.billing_interval,
+    s.mrr_eur,
+    s.started_date,
+    s.ended_date
+  from {{ ref('stg_subscriptions') }} s
+  join {{ ref('stg_billing_customers') }} b using (billing_customer_id)
+  where s.status <> 'trialing' and not b.is_test
+tests:
+  - {test: unique, column: subscription_id}
+  - {test: not_null, column: customer_id}
+custom_tests:
+  - name: no_overlapping_subscriptions_per_company
+    sql: |
+      select a.customer_id, a.subscription_id, b.subscription_id as other_id
+      from {{ ref('int_subscriptions') }} a
+      join {{ ref('int_subscriptions') }} b
+        on a.customer_id = b.customer_id and a.subscription_id < b.subscription_id
+      where a.started_date < coalesce(b.ended_date, date '9999-12-31')
+        and b.started_date < coalesce(a.ended_date, date '9999-12-31')

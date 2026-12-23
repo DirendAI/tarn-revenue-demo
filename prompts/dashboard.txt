@@ -1,0 +1,6 @@
+Build a one-page revenue dashboard from the "revenue" semantic model and
+save it as dashboard.html. Data ends 30 November 2026.
+
+Show MRR for the last 12 months, what moved it each month (new, expansion,
+contraction, churn), and the customers we lost in November with the reason.
+Keep it simple and readable. No external libraries.

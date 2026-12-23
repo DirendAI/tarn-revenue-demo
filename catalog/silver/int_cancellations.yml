@@ -1,0 +1,13 @@
+name: int_cancellations
+layer: intermediate
+materialization: table
+description: One row per company cancellation from the CRM, whichever duplicate record it was logged on.
+sql: |
+  select m.domain as customer_id, x.cancelled_date, x.reason, x.note
+  from {{ ref('stg_cancellations') }} x
+  join {{ ref('stg_crm_companies') }} m using (company_id)
+custom_tests:
+  - name: one_cancellation_per_company_month
+    sql: |
+      select customer_id from {{ ref('int_cancellations') }}
+      group by customer_id, date_trunc('month', cancelled_date) having count(*) > 1

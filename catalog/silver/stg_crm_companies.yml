@@ -1,0 +1,18 @@
+name: stg_crm_companies
+layer: staging
+materialization: table
+description: One row per CRM record. Companies are entered twice sometimes; domain is normalised so duplicates line up.
+sql: |
+  select
+    cast(company_id as bigint) as company_id,
+    trim(name) as company_name,
+    regexp_replace(regexp_replace(lower(trim(domain)), '^https?://', ''), '^www\.|/.*$', '', 'g') as domain,
+    segment,
+    owner,
+    cast(created as date) as created_date
+  from {{ tarn_bronze('companies', 'crm') }}
+tests:
+  - {test: unique, column: company_id}
+  - {test: not_null, column: company_id}
+  - {test: not_null, column: domain}
+  - {test: accepted_values, column: segment, values: [SMB, Mid-market, Enterprise]}

@@ -1,0 +1,7 @@
+lake/
+config/
+runs/
+*.duckdb
+license.key
+.env
+.mcp.json

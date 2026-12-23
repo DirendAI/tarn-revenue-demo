@@ -1,0 +1,37 @@
+company_id,cancelled_on,reason,note
+9000,2026-11-09,Missing feature,"Needs SAML single sign-on, security team blocked renewal"
+9004,2026-11-17,Missing feature,"No single sign-on, moved to a competitor that has it"
+9006,2026-11-12,Missing feature,SSO was a hard requirement after their audit
+9010,2026-11-24,Price,Budget cut for 2027
+9012,2026-11-20,No longer needed,Project ended
+9058,2026-02-22,Went out of business,
+9060,2025-05-18,Missing feature,Reporting gaps
+9069,2025-05-27,Went out of business,
+9108,2026-06-21,Price,Too expensive
+9117,2024-12-06,No longer needed,Project ended
+9135,2026-10-19,Missing feature,Reporting gaps
+9193,2026-02-28,No longer needed,Project ended
+9201,2025-10-14,Missing feature,Reporting gaps
+9207,2026-04-16,No longer needed,Project ended
+9217,2026-08-30,Price,Too expensive
+9234,2026-08-16,Missing feature,Reporting gaps
+9252,2025-12-06,No longer needed,Project ended
+9267,2026-09-25,No longer needed,Project ended
+9315,2026-07-27,Price,Too expensive
+9348,2026-07-16,Missing feature,Reporting gaps
+9351,2026-01-27,No longer needed,Project ended
+9441,2026-10-02,Missing feature,Reporting gaps
+9447,2026-08-08,Went out of business,
+9459,2026-09-05,Went out of business,
+9471,2026-04-28,Missing feature,Reporting gaps
+9498,2026-06-26,Went out of business,
+9507,2025-08-04,Missing feature,Reporting gaps
+9519,2026-04-05,No longer needed,Project ended
+9522,2026-07-25,Price,Too expensive
+9525,2025-09-14,No longer needed,Project ended
+9528,2026-06-15,Price,Too expensive
+9531,2026-05-11,Price,Too expensive
+9537,2025-08-30,Price,Too expensive
+9549,2026-06-04,Price,Too expensive
+9564,2026-08-10,Price,Too expensive
+9567,2026-07-14,Went out of business,

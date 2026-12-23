@@ -1,0 +1,17 @@
+Build a pipeline in this Tarn project that tells us why recurring revenue
+moves.
+
+Bronze: billing exports (exports/billing), CRM exports (exports/crm) and our
+app's Postgres (login in .env, tables workspaces and daily_activity).
+Silver: clean them and match customers across the three systems. Nobody has
+cleaned these exports, so check before you trust them.
+Gold: MRR by month and customer since January 2025, split into new, expansion,
+contraction and churn, with the CRM cancellation reason and usage trend.
+
+MRR is what paying subscriptions active at month end are worth per month.
+Trials and our test accounts (@lumora.example) don't count. Data ends
+30 November 2026.
+
+Add data tests and a tested semantic model "revenue" for agents. Write to
+local parquet under ./lake. Run everything, fix what fails, and finish with a
+short summary of what you found in the data.

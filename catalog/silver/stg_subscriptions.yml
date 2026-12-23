@@ -1,0 +1,30 @@
+name: stg_subscriptions
+layer: staging
+materialization: table
+description: One row per subscription. mrr_eur is the monthly worth (yearly price / 12), whatever the status.
+sql: |
+  select
+    id as subscription_id,
+    customer as billing_customer_id,
+    plan,
+    "interval" as billing_interval,
+    lower(currency) as currency,
+    status,
+    cast(amount_cents as bigint) / 100.0 / case "interval" when 'year' then 12 when 'month' then 1 end as mrr_eur,
+    cast(nullif(cast(started_at as varchar), '') as date) as started_date,
+    cast(nullif(cast(ended_at as varchar), '') as date) as ended_date
+  from {{ tarn_bronze('subscriptions', 'billing') }}
+tests:
+  - {test: unique, column: subscription_id}
+  - {test: not_null, column: subscription_id}
+  - {test: not_null, column: mrr_eur}
+  - {test: not_null, column: started_date}
+  - {test: accepted_values, column: status, values: [active, canceled, trialing]}
+  - {test: accepted_values, column: billing_interval, values: [month, year]}
+  - {test: accepted_values, column: currency, values: [eur]}
+  - {test: relationships, column: billing_customer_id, to: stg_billing_customers, field: billing_customer_id}
+custom_tests:
+  - name: end_date_matches_status
+    sql: |
+      select * from {{ ref('stg_subscriptions') }}
+      where (status = 'canceled') <> (ended_date is not null) or ended_date < started_date

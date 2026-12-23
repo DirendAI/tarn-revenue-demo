@@ -1,0 +1,16 @@
+name: stg_cancellations
+layer: staging
+materialization: table
+description: One row per CRM cancellation entry, keyed to the CRM record it was logged on.
+sql: |
+  select
+    cast(company_id as bigint) as company_id,
+    cast(cancelled_on as date) as cancelled_date,
+    trim(reason) as reason,
+    nullif(trim(note), '') as note
+  from {{ tarn_bronze('cancellations', 'crm') }}
+tests:
+  - {test: unique, column: company_id}
+  - {test: not_null, column: cancelled_date}
+  - {test: accepted_values, column: reason, values: [Missing feature, Price, No longer needed, Went out of business]}
+  - {test: relationships, column: company_id, to: stg_crm_companies, field: company_id}

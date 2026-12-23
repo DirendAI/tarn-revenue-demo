@@ -1,0 +1,23 @@
+tests:
+- name: november_2026_bridge
+  description: The five November cancellations in the billing export total 8790; the two Enterprise to Business moves 3600.
+  query:
+    metrics: [mrr, new_mrr, expansion_mrr, contraction_mrr, churn_mrr, churned_customers]
+    filters: [{field: fct_mrr_monthly.month, op: "=", value: "2026-11-01"}]
+  expect:
+    rows: [[101106.0, 1497.0, 0.0, -3600.0, -8790.0, 5]]
+- name: net_new_equals_sum_of_movements
+  query: {metrics: [net_new_mrr], dimensions: [fct_mrr_monthly.month]}
+  expect:
+    sql: >-
+      select month, sum(new_mrr_eur + expansion_mrr_eur + contraction_mrr_eur + churn_mrr_eur)
+      from fct_mrr_monthly group by month
+- name: november_churn_by_reason
+  query:
+    metrics: [churn_mrr]
+    dimensions: [fct_mrr_monthly.cancellation_reason]
+    filters:
+    - {field: fct_mrr_monthly.month, op: "=", value: "2026-11-01"}
+    - {field: fct_mrr_monthly.movement, op: "=", value: churn}
+  expect:
+    rows: [[Missing feature, -7200.0], [Price, -1200.0], [No longer needed, -390.0]]

@@ -1,0 +1,76 @@
+{
+ "mrr_by_month": {
+  "2026-01-31": 91623,
+  "2026-02-28": 95130,
+  "2026-03-31": 100407,
+  "2026-04-30": 102477,
+  "2026-05-31": 109134,
+  "2026-06-30": 110805,
+  "2026-07-31": 108306,
+  "2026-08-31": 110106,
+  "2026-09-30": 112710,
+  "2026-10-31": 111999,
+  "2026-11-30": 101106
+ },
+ "customers_oct_nov": [
+  165,
+  164
+ ],
+ "november": {
+  "new": 1497,
+  "expansion": 0,
+  "contraction": -3600,
+  "churn": -8790
+ },
+ "losses": [
+  [
+   -3000,
+   "Cobaltpath Retail",
+   "churn"
+  ],
+  [
+   -3000,
+   "Larchmark Retail",
+   "churn"
+  ],
+  [
+   -1800,
+   "Junipergate Retail",
+   "contraction"
+  ],
+  [
+   -1800,
+   "Juniperridge Travel",
+   "contraction"
+  ],
+  [
+   -1200,
+   "Nimbusmark Logistics",
+   "churn"
+  ],
+  [
+   -1200,
+   "Pebbleyard Legal",
+   "churn"
+  ],
+  [
+   -390,
+   "Larchfield Robotics",
+   "churn"
+  ]
+ ],
+ "moved_not_churned": [
+  "Harborridge Studio",
+  "Maplegate Robotics",
+  "Nimbusloop Robotics",
+  "Graniteyard Retail",
+  "Mapleridge Legal",
+  "Juniperyard Robotics"
+ ],
+ "rows": {
+  "customers": 218,
+  "subscriptions": 241,
+  "companies": 218,
+  "activity": 87891
+ }
+}

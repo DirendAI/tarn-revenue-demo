@@ -1,0 +1,17 @@
+name: stg_billing_customers
+layer: staging
+materialization: table
+description: One row per billing account (not per company; a company can have several accounts).
+sql: |
+  select
+    trim(id) as billing_customer_id,
+    trim(name) as billing_name,
+    lower(trim(email)) as email,
+    split_part(lower(trim(email)), '@', 2) as domain,
+    cast(created as date) as created_date,
+    split_part(lower(trim(email)), '@', 2) = 'lumora.example' as is_test
+  from {{ tarn_bronze('customers', 'billing') }}
+tests:
+  - {test: unique, column: billing_customer_id}
+  - {test: not_null, column: billing_customer_id}
+  - {test: not_null, column: domain}

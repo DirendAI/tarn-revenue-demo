@@ -1,0 +1,68 @@
+version: 0.3.0.dev0
+name: revenue
+description: Why recurring revenue moves - MRR by month and company, Jan 2025 to Nov 2026.
+ai_context:
+  instructions: |
+    Money is EUR monthly recurring revenue (MRR), not invoiced cash. Data ends 2026-11-30.
+    Trials and test accounts are already excluded. One company can have had several billing accounts; it is one customer here.
+    MRR, previous MRR and paying customers are month-end balances: always group or filter by month, never add them across months.
+    new/expansion/contraction/churn MRR are flows and can be summed over months. Contraction and churn are negative.
+    Cancellation reason exists only on churn rows. Usage trend is a signal, not proof of the cause.
+  synonyms: [recurring revenue, MRR bridge, churn analysis]
+datasets:
+- name: fct_mrr_monthly
+  source: fct_mrr_monthly
+  primary_key: [month, customer_id]
+  description: One row per company and month where it paid at this or the previous month end.
+  ai_context:
+    instructions: Grain is company x month. A churned company has one churn row (mrr 0) in the month it left.
+    examples: [MRR by month, Why did MRR fall in November 2026, Churned MRR by cancellation reason]
+  fields:
+  - {name: month, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: month}]}, dimension: {}, datatype: Date, description: First day of the month.}
+  - {name: customer_id, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: customer_id}]}, dimension: {}, datatype: String, description: Company email/web domain.}
+  - {name: customer_name, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: customer_name}]}, dimension: {}, datatype: String}
+  - {name: segment, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: segment}]}, dimension: {}, datatype: String, description: 'CRM segment: SMB, Mid-market, Enterprise.'}
+  - {name: account_owner, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: account_owner}]}, dimension: {}, datatype: String}
+  - {name: movement, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: movement}]}, dimension: {}, datatype: String, description: 'new, expansion, contraction, churn or flat.'}
+  - {name: previous_mrr_eur, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: previous_mrr_eur}]}, datatype: Decimal}
+  - {name: mrr_eur, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: mrr_eur}]}, datatype: Decimal}
+  - {name: new_mrr_eur, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: new_mrr_eur}]}, datatype: Decimal}
+  - {name: expansion_mrr_eur, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: expansion_mrr_eur}]}, datatype: Decimal}
+  - {name: contraction_mrr_eur, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: contraction_mrr_eur}]}, datatype: Decimal}
+  - {name: churn_mrr_eur, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: churn_mrr_eur}]}, datatype: Decimal}
+  - {name: cancellation_reason, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: cancellation_reason}]}, dimension: {}, datatype: String, description: CRM reason; churn rows only.}
+  - {name: cancellation_note, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: cancellation_note}]}, dimension: {}, datatype: String, description: CRM free text; churn rows only.}
+  - {name: active_users_recent, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: active_users_recent}]}, datatype: Decimal, description: 'Average daily active users, last 28 days (up to the end date for churn).'}
+  - {name: active_users_baseline, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: active_users_baseline}]}, datatype: Decimal, description: The same for the 28 days ending 84 days earlier.}
+  - {name: usage_change_ratio, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: usage_change_ratio}]}, datatype: Decimal, description: recent / baseline - 1. Do not sum.}
+  - {name: usage_trend, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: usage_trend}]}, dimension: {}, datatype: String, description: 'up, stable, down (20% threshold) or unknown.'}
+metrics:
+- name: mrr
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: SUM(fct_mrr_monthly.mrr_eur)}]}
+  description: Month-end MRR in EUR. Group or filter by month.
+  datatype: Decimal
+- name: new_mrr
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: SUM(fct_mrr_monthly.new_mrr_eur)}]}
+  datatype: Decimal
+- name: expansion_mrr
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: SUM(fct_mrr_monthly.expansion_mrr_eur)}]}
+  datatype: Decimal
+- name: contraction_mrr
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: SUM(fct_mrr_monthly.contraction_mrr_eur)}]}
+  description: Negative.
+  datatype: Decimal
+- name: churn_mrr
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: SUM(fct_mrr_monthly.churn_mrr_eur)}]}
+  description: Negative.
+  datatype: Decimal
+- name: net_new_mrr
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: SUM(fct_mrr_monthly.mrr_eur - fct_mrr_monthly.previous_mrr_eur)}]}
+  description: Change in MRR against the previous month end.
+  datatype: Decimal
+- name: paying_customers
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: "COUNT(DISTINCT CASE WHEN fct_mrr_monthly.mrr_eur > 0 THEN fct_mrr_monthly.customer_id END)"}]}
+  description: Companies paying at month end. Group or filter by month.
+  datatype: Integer
+- name: churned_customers
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: "COUNT(DISTINCT CASE WHEN fct_mrr_monthly.movement = 'churn' THEN fct_mrr_monthly.customer_id END)"}]}
+  datatype: Integer

@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+# The public MCP server: the semantic model over the finished gold table, no
+# database and no pipeline. compose.yml builds it from the folder above.
+# Tarn comes from the private DirendAI/tarn at TARN_REF; the token is a build
+# secret, so it never lands in an image layer.
+FROM python:3.13
+ARG TARN_REF=main
+RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
+    git clone --quiet --depth 1 --branch "$TARN_REF" \
+        "https://x-access-token:${GITHUB_TOKEN}@github.com/DirendAI/tarn.git" /tmp/tarn \
+    && pip install --no-cache-dir '/tmp/tarn[postgres,mcp]' \
+    && rm -rf /tmp/tarn
+WORKDIR /demo
+COPY config.yml ./
+COPY catalog ./catalog
+COPY semantic ./semantic
+COPY deploy/gold ./lake/gold
+# config.yml names the app database, so its variables must exist; nothing connects to it here.
+COPY .env.example ./.env
+RUN useradd --system --home-dir /demo tarn && mkdir /state && chown tarn /state
+# config.yml uses ${PWD}, which no shell sets here.
+ENV PWD=/demo TARN_STATE_PATH=/state/state.json
+USER tarn
+EXPOSE 8000
+CMD ["tarn", "semantic", "mcp", "config.yml", "-t", "http", "--host", "0.0.0.0", "--port", "8000", "--public"]

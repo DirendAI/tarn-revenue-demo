@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revenue dashboard, November 2026</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; max-width: 920px; margin: 24px auto; padding: 0 16px; color: #1c2430; background: #fff; }
+  h1 { margin: 0; font-size: 24px; } h2 { font-size: 17px; margin: 32px 0 8px; }
+  .muted { color: #5b6573; font-size: 13px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  .card { flex: 1 1 180px; border: 1px solid #d8dde4; border-radius: 8px; padding: 12px; }
+  .card b { display: block; font-size: 24px; }
+  svg { width: 100%; height: auto; display: block; font-size: 11px; fill: #1c2430; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 5px 8px; border-bottom: 1px solid #e3e7ec; text-align: right; }
+  th:first-child, td:first-child, .text td, .text th { text-align: left; }
+  tfoot td { font-weight: 600; }
+  .key span { margin-right: 14px; white-space: nowrap; }
+  .key i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<h1>Revenue dashboard</h1>
+<div class="muted">December 2025 to November 2026. Data ends 30 November 2026. EUR monthly recurring revenue (MRR), not invoiced cash. Trials and test accounts excluded.</div>
+
+<div class="cards">
+  <div class="card">MRR, end of November<b>€101,106</b><span class="muted">−€10,893 (−9.7%) vs October</span></div>
+  <div class="card">MRR, 12-month change<b>+€14,889</b><span class="muted">+17.3% from €86,217 at end of November 2025</span></div>
+  <div class="card">Paying customers<b>164</b><span class="muted">165 in October</span></div>
+  <div class="card">Lost in November<b>5 customers</b><span class="muted">−€8,790 MRR</span></div>
+</div>
+
+<h2>MRR at month end</h2>
+<svg id="mrr" viewBox="0 0 900 230" role="img" aria-label="Bar chart of month-end MRR; values are in the table below"></svg>
+
+<h2>What moved MRR each month</h2>
+<div class="key muted" id="key"></div>
+<svg id="moves" viewBox="0 0 900 290" role="img" aria-label="Stacked bar chart of MRR movements; values are in the table below"></svg>
+<div class="scroll"><table>
+  <thead><tr><th>Month</th><th>New</th><th>Expansion</th><th>Contraction</th><th>Churn</th><th>Net change</th><th>MRR</th></tr></thead>
+  <tbody id="rows"></tbody>
+  <tfoot id="total"></tfoot>
+</table></div>
+
+<h2>Customers lost in November 2026</h2>
+<p>Three of the five cite missing single sign-on (SSO) in the CRM note: €7,200 of the €8,790 lost.</p>
+<div class="scroll"><table class="text">
+  <thead><tr><th>Customer</th><th>Segment</th><th>Owner</th><th>MRR lost</th><th>Reason</th><th>CRM note</th><th>Usage</th></tr></thead>
+  <tbody>
+    <tr><td>Larchmark Retail</td><td>Enterprise</td><td>Ana</td><td>€3,000</td><td>Missing feature</td><td>Needs SAML single sign-on, security team blocked renewal</td><td>Down</td></tr>
+    <tr><td>Cobaltpath Retail</td><td>Enterprise</td><td>Priya</td><td>€3,000</td><td>Missing feature</td><td>No single sign-on, moved to a competitor that has it</td><td>Down</td></tr>
+    <tr><td>Pebbleyard Legal</td><td>Mid-market</td><td>Ana</td><td>€1,200</td><td>Price</td><td>Budget cut for 2027</td><td>Down</td></tr>
+    <tr><td>Nimbusmark Logistics</td><td>Mid-market</td><td>Tom</td><td>€1,200</td><td>Missing feature</td><td>SSO was a hard requirement after their audit</td><td>Down</td></tr>
+    <tr><td>Larchfield Robotics</td><td>SMB</td><td>Marko</td><td>€390</td><td>No longer needed</td><td>Project ended</td><td>Down</td></tr>
+  </tbody>
+</table></div>
+<p class="muted">Reason and note are as recorded in the CRM. Usage trend (20% threshold) is a signal, not proof of the cause.</p>
+<p class="muted">Source: "revenue" semantic model. Metrics mrr, new_mrr, expansion_mrr, contraction_mrr, churn_mrr, net_new_mrr, paying_customers, churned_customers by month (2025-12 to 2026-11). Customer list: churn_mrr filtered to month 2026-11 and movement = churn.</p>
+
+<script>
+// month, new, expansion, contraction, churn, MRR
+const data = [
+  ["Dec 25",1887,810,0,-390,88524], ["Jan 26",5289,810,0,-3000,91623],
+  ["Feb 26",3477,1620,0,-1590,95130], ["Mar 26",5277,0,0,0,100407],
+  ["Apr 26",0,3240,0,-1170,102477], ["May 26",4956,1800,0,-99,109134],
+  ["Jun 26",1659,1800,0,-1788,110805], ["Jul 26",99,0,0,-2598,108306],
+  ["Aug 26",1788,1800,0,-1788,110106], ["Sep 26",2574,810,0,-780,112710],
+  ["Oct 26",588,291,0,-1590,111999], ["Nov 26",1497,0,-3600,-8790,101106]
+];
+const names = ["New","Expansion","Contraction","Churn"];
+const colors = ["#1f6fb2","#7fb8e6","#f2a93b","#b8342b"];
+const sum = a => a.reduce((t, v) => t + v, 0);
+const eur = v => (v < 0 ? "−€" : "€") + Math.abs(v).toLocaleString("en-GB");
+const el = (tag, attrs, text) =>
+  `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")}>${text ?? ""}</${tag}>`;
+const x = i => 55 + i * 70;
+
+// Self-check: each month's movements must explain the change in MRR.
+let prev = 86217;
+for (const [m, ...v] of data) {
+  if (prev + sum(v.slice(0, 4)) !== v[4]) document.body.insertAdjacentHTML("afterbegin", `<p role="alert">Data error: ${m} does not reconcile.</p>`);
+  prev = v[4];
+}
+
+// MRR bars start at zero so heights compare honestly.
+document.getElementById("mrr").innerHTML = data.map((d, i) => {
+  const h = d[5] / 120000 * 190;
+  return el("rect", {x: x(i), y: 205 - h, width: 48, height: h, fill: "#1f6fb2"}) +
+    el("text", {x: x(i) + 24, y: 199 - h, "text-anchor": "middle"}, "€" + (d[5] / 1000).toFixed(1) + "k") +
+    el("text", {x: x(i) + 24, y: 222, "text-anchor": "middle"}, d[0]);
+}).join("");
+
+// Gains stack up from zero, losses stack down.
+const zero = 100, scale = 90 / 7000;
+let svg = [6000, 0, -6000, -12000].map(v =>
+  el("line", {x1: 45, x2: 895, y1: zero - v * scale, y2: zero - v * scale, stroke: v ? "#e3e7ec" : "#5b6573"}) +
+  el("text", {x: 40, y: zero - v * scale + 4, "text-anchor": "end"}, v / 1000 + "k")).join("");
+data.forEach((d, i) => {
+  let up = zero, down = zero;
+  d.slice(1, 5).forEach((v, k) => {
+    const h = Math.abs(v) * scale;
+    const y = v >= 0 ? (up -= h) : (down += h) - h;
+    svg += el("rect", {x: x(i), y, width: 48, height: h, fill: colors[k]},
+      el("title", {}, `${d[0]} ${names[k]}: ${eur(v)}`));
+  });
+  svg += el("text", {x: x(i) + 24, y: 282, "text-anchor": "middle"}, d[0]);
+});
+document.getElementById("moves").innerHTML = svg;
+document.getElementById("key").innerHTML = names.map((n, k) => `<span><i style="background:${colors[k]}"></i>${n}</span>`).join("");
+
+const cells = a => a.map(v => `<td>${v}</td>`).join("");
+document.getElementById("rows").innerHTML = data.map(d => {
+  const v = d.slice(1, 5);
+  return `<tr>${cells([d[0], ...v.map(eur), eur(sum(v)), eur(d[5])])}</tr>`;
+}).join("");
+const totals = [1, 2, 3, 4].map(k => sum(data.map(d => d[k])));
+document.getElementById("total").innerHTML = `<tr>${cells(["12 months", ...totals.map(eur), eur(sum(totals)), ""])}</tr>`;
+</script>
+</body>
+</html>

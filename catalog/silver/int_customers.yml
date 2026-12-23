@@ -1,0 +1,47 @@
+name: int_customers
+layer: intermediate
+materialization: table
+description: |
+  One row per real company, matched across billing, CRM and app on email/web domain.
+  The oldest CRM record (lowest company_id) supplies the name, segment and owner. Test accounts are excluded.
+sql: |
+  with billing as (
+    select domain, count(*) as billing_accounts, arg_min(billing_name, created_date) as billing_name
+    from {{ ref('stg_billing_customers') }}
+    where not is_test
+    group by 1
+  ),
+  crm as (
+    select
+      domain,
+      count(*) as crm_records,
+      arg_min(company_name, company_id) as company_name,
+      arg_min(segment, company_id) as segment,
+      arg_min(owner, company_id) as account_owner
+    from {{ ref('stg_crm_companies') }}
+    group by 1
+  )
+  select
+    b.domain as customer_id,
+    coalesce(c.company_name, b.billing_name) as customer_name,
+    c.segment,
+    c.account_owner,
+    w.workspace_id,
+    b.billing_accounts,
+    coalesce(c.crm_records, 0) as crm_records
+  from billing b
+  left join crm c using (domain)
+  left join {{ ref('stg_workspaces') }} w using (domain)
+tests:
+  - {test: unique, column: customer_id}
+  - {test: not_null, column: customer_id}
+  - {test: unique, column: workspace_id}
+custom_tests:
+  - name: every_paying_customer_matched_in_crm_and_app
+    sql: |
+      select c.* from {{ ref('int_customers') }} c
+      where (crm_records = 0 or workspace_id is null)
+        and customer_id in (select customer_id from {{ ref('int_subscriptions') }})
+  - name: duplicate_crm_records_agree_on_segment
+    sql: |
+      select domain from {{ ref('stg_crm_companies') }} group by 1 having count(distinct segment) > 1

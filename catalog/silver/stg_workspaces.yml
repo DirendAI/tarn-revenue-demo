@@ -1,0 +1,15 @@
+name: stg_workspaces
+layer: staging
+materialization: table
+description: One row per app workspace.
+sql: |
+  select
+    id as workspace_id,
+    trim(name) as workspace_name,
+    split_part(lower(trim(owner_email)), '@', 2) as domain,
+    cast(created_at as date) as created_date
+  from {{ tarn_bronze('workspaces', 'app') }}
+tests:
+  - {test: unique, column: workspace_id}
+  - {test: unique, column: domain}
+  - {test: not_null, column: domain}

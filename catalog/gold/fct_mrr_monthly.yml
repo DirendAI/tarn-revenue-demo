@@ -1,0 +1,146 @@
+name: fct_mrr_monthly
+layer: marts
+materialization: table
+description: |
+  One row per company and month, January 2025 to November 2026, where the company paid at this or the previous month end.
+  1. mrr_eur = monthly worth of paying subscriptions active at month end (started on or before it, not ended by it); yearly = price / 12.
+  2. Trials and @lumora.example accounts are excluded.
+  3. movement compares with the previous month end: new (0 before, includes a return), expansion, contraction, churn (0 now), flat.
+  4. previous_mrr_eur + new + expansion + contraction + churn = mrr_eur; contraction and churn are negative.
+  5. Cancellation reason and note come from the CRM, on churn rows only.
+  6. Usage = average daily active users in the 28 days to month end (for churn: to the day before the subscription ended),
+     against the 28 days ending 84 days earlier. down below 0.8x, up above 1.2x, else stable; unknown without both full windows.
+sql: |
+  with months as (
+    select cast(m as date) as month, last_day(cast(m as date)) as month_end
+    from generate_series(timestamp '2024-12-01', timestamp '2026-11-01', interval 1 month) t(m)
+  ),
+  mrr as (
+    select m.month, m.month_end, c.customer_id, coalesce(sum(s.mrr_eur), 0) as mrr_eur
+    from months m
+    cross join (select distinct customer_id from {{ tarn_silver('int_subscriptions') }}) c
+    left join {{ tarn_silver('int_subscriptions') }} s
+      on s.customer_id = c.customer_id
+      and s.started_date <= m.month_end
+      and (s.ended_date is null or s.ended_date > m.month_end)
+    group by all
+  ),
+  moves as (
+    select *,
+      coalesce(lag(mrr_eur) over (partition by customer_id order by month), 0) as previous_mrr_eur
+    from mrr
+  ),
+  classified as (
+    select *,
+      case
+        when previous_mrr_eur = 0 then 'new'
+        when mrr_eur = 0 then 'churn'
+        when mrr_eur > previous_mrr_eur then 'expansion'
+        when mrr_eur < previous_mrr_eur then 'contraction'
+        else 'flat'
+      end as movement
+    from moves
+    where month >= date '2025-01-01' and (mrr_eur > 0 or previous_mrr_eur > 0)
+  ),
+  dated as (
+    select k.*,
+      case when movement = 'churn' then (
+        select max(s.ended_date) - 1 from {{ tarn_silver('int_subscriptions') }} s
+        where s.customer_id = k.customer_id and s.ended_date <= k.month_end
+      ) else month_end end as usage_as_of
+    from classified k
+  ),
+  usage as (
+    select d.month, d.customer_id,
+      avg(a.active_users) filter (where a.activity_date > d.usage_as_of - 28) as recent,
+      count(*) filter (where a.activity_date > d.usage_as_of - 28) as recent_days,
+      avg(a.active_users) filter (where a.activity_date <= d.usage_as_of - 84) as baseline,
+      count(*) filter (where a.activity_date <= d.usage_as_of - 84) as baseline_days
+    from dated d
+    join {{ tarn_silver('int_customers') }} c using (customer_id)
+    join {{ tarn_silver('stg_daily_activity') }} a
+      on a.workspace_id = c.workspace_id
+      and a.activity_date <= d.usage_as_of
+      and a.activity_date > d.usage_as_of - 112
+      and (a.activity_date > d.usage_as_of - 28 or a.activity_date <= d.usage_as_of - 84)
+    group by all
+  ),
+  final as (
+    select d.*, u.recent, u.baseline,
+      case when u.recent_days = 28 and u.baseline_days = 28 then u.recent / nullif(u.baseline, 0) - 1 end as change
+    from dated d
+    left join usage u using (month, customer_id)
+  )
+  select
+    f.month,
+    f.customer_id,
+    c.customer_name,
+    c.segment,
+    c.account_owner,
+    f.movement,
+    cast(f.previous_mrr_eur as double) as previous_mrr_eur,
+    cast(f.mrr_eur as double) as mrr_eur,
+    cast(case when f.movement = 'new' then f.mrr_eur else 0 end as double) as new_mrr_eur,
+    cast(case when f.movement = 'expansion' then f.mrr_eur - f.previous_mrr_eur else 0 end as double) as expansion_mrr_eur,
+    cast(case when f.movement = 'contraction' then f.mrr_eur - f.previous_mrr_eur else 0 end as double) as contraction_mrr_eur,
+    cast(case when f.movement = 'churn' then -f.previous_mrr_eur else 0 end as double) as churn_mrr_eur,
+    x.reason as cancellation_reason,
+    x.note as cancellation_note,
+    f.recent as active_users_recent,
+    f.baseline as active_users_baseline,
+    f.change as usage_change_ratio,
+    case
+      when f.change is null then 'unknown'
+      when f.change < -0.2 then 'down'
+      when f.change > 0.2 then 'up'
+      else 'stable'
+    end as usage_trend
+  from final f
+  join {{ tarn_silver('int_customers') }} c using (customer_id)
+  left join {{ tarn_silver('int_cancellations') }} x
+    on f.movement = 'churn' and x.customer_id = f.customer_id
+    and date_trunc('month', x.cancelled_date) = f.month
+tests:
+  - {test: not_null, column: month}
+  - {test: not_null, column: customer_id}
+  - {test: accepted_values, column: movement, values: [new, expansion, contraction, churn, flat]}
+  - {test: accepted_values, column: usage_trend, values: [up, stable, down, unknown]}
+custom_tests:
+  - name: one_row_per_company_month
+    sql: |
+      select month, customer_id from {{ ref('fct_mrr_monthly') }} group by 1, 2 having count(*) > 1
+  - name: movements_bridge_previous_to_current
+    sql: |
+      select * from {{ ref('fct_mrr_monthly') }}
+      where abs(previous_mrr_eur + new_mrr_eur + expansion_mrr_eur + contraction_mrr_eur + churn_mrr_eur - mrr_eur) > 0.01
+  - name: previous_mrr_equals_last_months_total
+    sql: |
+      with t as (
+        select month, sum(mrr_eur) as mrr, sum(previous_mrr_eur) as prev
+        from {{ ref('fct_mrr_monthly') }} group by 1
+      )
+      select * from (select *, lag(mrr) over (order by month) as last_mrr from t) where abs(prev - last_mrr) > 0.01
+  - name: mrr_reconciles_to_raw_billing
+    sql: |
+      with expected as (
+        select cast(m as date) as month, sum(s.mrr_eur) as mrr
+        from generate_series(timestamp '2025-01-01', timestamp '2026-11-01', interval 1 month) t(m)
+        join {{ tarn_silver('stg_subscriptions') }} s
+          on s.started_date <= last_day(cast(m as date))
+          and coalesce(s.ended_date, date '9999-12-31') > last_day(cast(m as date))
+        join {{ tarn_silver('stg_billing_customers') }} b using (billing_customer_id)
+        where s.status <> 'trialing' and b.email not like '%@lumora.example'
+        group by 1
+      ),
+      actual as (select month, sum(mrr_eur) as mrr from {{ ref('fct_mrr_monthly') }} group by 1)
+      select * from expected e full join actual a using (month)
+      where abs(coalesce(e.mrr, 0) - coalesce(a.mrr, 0)) > 0.01
+  - name: every_churn_has_a_crm_reason
+    sql: |
+      select * from {{ ref('fct_mrr_monthly') }} where movement = 'churn' and cancellation_reason is null
+  - name: every_crm_cancellation_since_2025_is_a_churn
+    sql: |
+      select x.* from {{ tarn_silver('int_cancellations') }} x
+      left join {{ ref('fct_mrr_monthly') }} f
+        on f.customer_id = x.customer_id and f.month = date_trunc('month', x.cancelled_date) and f.movement = 'churn'
+      where x.cancelled_date >= date '2025-01-01' and f.customer_id is null
