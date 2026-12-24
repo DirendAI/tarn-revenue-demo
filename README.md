@@ -84,8 +84,9 @@ every number from the MCP server when someone opens it:
 
 ![A revenue dashboard in Claude: MRR in euros, what moved it each month, the dollar change split into customers and exchange rate, and who left in November 2026](demo/claude-dashboard.png)
 
-The clip shows an earlier one, [a single HTML page](demo/dashboard.html) that an
-agent built over MCP from [one prompt](demo/prompts/dashboard.txt).
+The dashboard in our demo video is an earlier one:
+[a single HTML page](demo/dashboard.html) that an agent built over MCP from
+[one prompt](demo/prompts/dashboard.txt).
 
 ## How the agent built it
 
