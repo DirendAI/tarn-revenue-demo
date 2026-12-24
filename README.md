@@ -14,7 +14,7 @@ agents over MCP.
 | [`semantic/`](semantic) | 13 metrics that agents can query, as an [Apache Ossie](https://github.com/apache/ossie) semantic model with its own tests | [`revenue.yml`](semantic/revenue.yml) |
 
 Everything else is in [`demo/`](demo): the made-up data, the prompts, the
-dashboard and the server setup.
+dashboards and the server setup.
 
 ## How it fits together
 
@@ -79,6 +79,14 @@ The data ends on 30 November 2026. Two questions to try:
   exchange rate?" Both: customers added $15,429, and the weaker euro took
   $9,300 of it away.
 
+You can also ask Claude for a dashboard. This one was made in Claude and gets
+every number from the MCP server when someone opens it:
+
+![A revenue dashboard in Claude: MRR in euros, what moved it each month, the dollar change split into customers and exchange rate, and who left in November 2026](demo/claude-dashboard.png)
+
+The clip shows an earlier one, [a single HTML page](demo/dashboard.html) that an
+agent built over MCP from [one prompt](demo/prompts/dashboard.txt).
+
 ## How the agent built it
 
 It got two prompts: [the pipeline](demo/prompts/pipeline.txt) (5.3 minutes,
@@ -99,12 +107,6 @@ are the European Central Bank's, from the free
 The files are as the agent wrote them, except for local paths, the project ID
 and a shorter layout in `semantic/revenue.yml`. The prompts say `exports/`,
 which is now `demo/exports/`.
-
-An agent also built [this dashboard](demo/dashboard.html) over MCP from
-[one prompt](demo/prompts/dashboard.txt). It is a snapshot and does not refresh
-itself.
-
-![The dashboard an agent built over MCP](demo/dashboard.png)
 
 ## Run it
 
