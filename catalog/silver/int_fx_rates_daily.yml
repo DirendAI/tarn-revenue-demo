@@ -1,0 +1,43 @@
+name: int_fx_rates_daily
+layer: intermediate
+materialization: table
+description: |
+  One row per calendar day and currency (EUR, USD, GBP, CHF), 1 December 2024 to 30 November 2026.
+  A day without a publication (weekend, holiday) carries the last published rate; rate_date is the day it was published. EUR is 1.
+sql: |
+  with days as (
+    select cast(d as date) as date_day
+    from generate_series(timestamp '2024-12-01', timestamp '2026-11-30', interval 1 day) t(d)
+  ),
+  published as (
+    select rate_date, currency_code, per_eur from {{ ref('stg_fx_rates') }}
+    union all
+    select date_day, 'EUR', 1.0 from days
+  ),
+  grid as (
+    select date_day, currency_code
+    from days cross join (select distinct currency_code from published) c
+  )
+  select g.date_day, g.currency_code, p.per_eur, p.rate_date
+  from grid g
+  asof left join published p
+    on p.currency_code = g.currency_code and g.date_day >= p.rate_date
+tests:
+  - {test: not_null, column: per_eur}
+  - {test: accepted_values, column: currency_code, values: [EUR, USD, GBP, CHF]}
+custom_tests:
+  - name: four_currencies_every_day
+    sql: |
+      select count(*) as n from {{ ref('int_fx_rates_daily') }}
+      having count(*) <> 4 * (date '2026-11-30' - date '2024-12-01' + 1)
+        or count(distinct (date_day, currency_code)) <> count(*)
+  - name: carried_rate_is_the_last_published
+    sql: |
+      select d.date_day, d.currency_code
+      from {{ ref('int_fx_rates_daily') }} d
+      join {{ ref('stg_fx_rates') }} s on s.currency_code = d.currency_code and s.rate_date <= d.date_day
+      group by d.date_day, d.currency_code, d.rate_date, d.per_eur
+      having d.rate_date <> max(s.rate_date) or d.per_eur <> arg_max(s.per_eur, s.rate_date)
+  - name: no_rate_older_than_five_days
+    sql: |
+      select * from {{ ref('int_fx_rates_daily') }} where date_day - rate_date > 5

@@ -1,0 +1,25 @@
+name: stg_fx_rates
+layer: staging
+materialization: table
+description: One row per ECB publication day and currency. per_eur is units of the currency for 1 EUR.
+sql: |
+  select
+    cast(date as date) as rate_date,
+    upper(trim(quote)) as currency_code,
+    cast(rate as double) as per_eur
+  from {{ tarn_bronze('exchange_rates', 'ecb') }}
+  where upper(trim(base)) = 'EUR'
+tests:
+  - {test: not_null, column: rate_date}
+  - {test: not_null, column: per_eur}
+  - {test: accepted_values, column: currency_code, values: [USD, GBP, CHF]}
+custom_tests:
+  - name: one_rate_per_day_and_currency
+    sql: |
+      select rate_date, currency_code from {{ ref('stg_fx_rates') }} group by 1, 2 having count(*) > 1
+  - name: rates_are_positive
+    sql: |
+      select * from {{ ref('stg_fx_rates') }} where per_eur <= 0
+  - name: every_bronze_rate_is_eur_based
+    sql: |
+      select * from {{ tarn_bronze('exchange_rates', 'ecb') }} where upper(trim(base)) <> 'EUR'

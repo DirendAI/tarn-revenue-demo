@@ -3,7 +3,7 @@
 This gives the demo a public URL that anyone can add to an MCP client, without
 a login. Cloud Run handles HTTPS and stops the server when nobody uses it.
 
-The image holds only the finished gold table and the semantic model: no
+The image holds only the finished gold tables and the semantic model: no
 database, no pipeline and no raw data.
 
 ## You need
@@ -60,7 +60,7 @@ early if that starts to happen.
 
 ## What visitors can do
 
-List the semantic model and query its 8 metrics. There is no SQL tool, and
+List the semantic model and query its 13 metrics. There is no SQL tool, and
 nothing can be written. Each IP address can make 600 requests a
 minute. Keep that high: everyone who connects from claude.ai shares
 [Anthropic's addresses](https://platform.claude.com/docs/en/api/ip-addresses).
@@ -70,4 +70,4 @@ minute. Keep that high: everyone who connects from claude.ai shares
 - **Update:** `git pull`, then run the build, push and deploy commands again.
 - **Take it offline:** `gcloud run services delete revenue-mcp --region europe-west1`
 - **New numbers:** after running the pipeline again, copy
-  `lake/gold/fct_mrr_monthly/data.parquet` into `gold/fct_mrr_monthly/`.
+  the three tables: `cp -r lake/gold/. gold/`

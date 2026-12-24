@@ -1,3 +1,4 @@
+repository_id: 06d50e1307e5f18b
 version: '1.0'
 name: revenue
 description: Why recurring revenue moves
@@ -19,6 +20,7 @@ connections:
       database: ${APP_DB_NAME}
       username: ${APP_DB_USER}
       password: ${APP_DB_PASSWORD}
+  frankfurter_api: {name: frankfurter_api, type: api, connection: {base_url: "https://api.frankfurter.dev/v2/", paginator: false}}
   # ${PWD}: run tarn from this folder
   lake_bronze_files: {name: lake_bronze_files, type: parquet, connection: {path: "${PWD}/lake/bronze"}}
   lake_silver_files: {name: lake_silver_files, type: parquet, connection: {path: "${PWD}/lake/silver"}}
@@ -27,6 +29,15 @@ sources:
   billing: {name: billing, type: csv, connection_ref: billing_files}
   crm: {name: crm, type: csv, connection_ref: crm_files}
   app: {name: app, type: postgres, connection_ref: app_pg}
+  ecb:
+    name: ecb
+    type: api
+    connection_ref: frankfurter_api
+    extra:
+      endpoints:
+        exchange_rates:
+          path: providers/ecb/rates
+          params: {from: "2024-12-01", to: "2026-11-30", quotes: "USD,GBP,CHF"}
 targets:
   lake_bronze: {name: lake_bronze, type: parquet, layer: bronze, connection_ref: lake_bronze_files}
   lake_silver: {name: lake_silver, type: parquet, layer: silver, connection_ref: lake_silver_files}
@@ -42,6 +53,7 @@ pipelines:
   - {name: cancellations, source: crm, write_disposition: replace}
   - {name: workspaces, source: app, write_disposition: replace}
   - {name: daily_activity, source: app, write_disposition: replace}
+  - {name: exchange_rates, source: ecb, write_disposition: replace}
 # models are in catalog/silver and catalog/gold; tarn needs both sections to load them
 silver: {source_pipeline: bronze}
 gold: {}
