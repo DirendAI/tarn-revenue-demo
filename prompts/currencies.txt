@@ -1,0 +1,16 @@
+Our investors read our numbers in dollars. Extend this Tarn project so we can
+tell whether revenue in another currency moved because of our customers or
+because of the exchange rate.
+
+Bronze: daily ECB reference rates from the Frankfurter API, no key needed:
+https://api.frankfurter.dev/v2/providers/ecb/rates?from=2024-12-01&to=2026-11-30&quotes=USD,GBP,CHF
+Silver: clean them. There are no rates on weekends and holidays; use the last
+published rate.
+Gold: a date dimension, and MRR by month and currency (EUR, USD, GBP, CHF) at
+the month-end rate, with the change since last month split into customers (the
+EUR change at last month's rate) and exchange rate (the rest).
+
+Leave fct_mrr_monthly and its numbers as they are. Join both gold facts to the
+date dimension in the semantic model "revenue", add the new metrics, and add
+tests for all of it. Run everything, fix what fails, and finish with a short
+summary of what you found.

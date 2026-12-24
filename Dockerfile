@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The public MCP server: the semantic model over the finished gold table, no
+# The public MCP server: the semantic model over the finished gold tables, no
 # database and no pipeline. See DEPLOY.md.
 # Tarn comes from the private DirendAI/tarn at TARN_REF; the token is a build
 # secret, so it never lands in an image layer.

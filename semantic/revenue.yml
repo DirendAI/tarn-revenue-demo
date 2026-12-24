@@ -1,14 +1,19 @@
 version: 0.3.0.dev0
 name: revenue
-description: Why recurring revenue moves - MRR by month and company, Jan 2025 to Nov 2026.
+description: Why recurring revenue moves - MRR by month and company (EUR) and by month and currency, Jan 2025 to Nov 2026.
 ai_context:
   instructions: |
-    Money is EUR monthly recurring revenue (MRR), not invoiced cash. Data ends 2026-11-30.
+    Money is monthly recurring revenue (MRR), not invoiced cash. Data ends 2026-11-30.
+    Metrics are EUR unless their name ends in _converted or is customer_change / fx_change.
+    For USD, GBP or CHF use those and filter or group by currency_code (mixed currencies return null).
+    Subscriptions are billed in EUR: other currencies are translations at the ECB month-end rate.
+    customer_change and fx_change can be summed over months; mrr_converted and previous_mrr_converted cannot.
+    Per-company or per-segment figures exist in EUR only; do not join the two facts to each other.
     Trials and test accounts are already excluded. One company can have had several billing accounts; it is one customer here.
     MRR, previous MRR and paying customers are month-end balances: always group or filter by month, never add them across months.
     new/expansion/contraction/churn MRR are flows and can be summed over months. Contraction and churn are negative.
     Cancellation reason exists only on churn rows. Usage trend is a signal, not proof of the cause.
-  synonyms: [recurring revenue, MRR bridge, churn analysis]
+  synonyms: [recurring revenue, MRR bridge, churn analysis, FX effect, MRR in dollars]
 datasets:
 - name: fct_mrr_monthly
   source: fct_mrr_monthly
@@ -36,6 +41,107 @@ datasets:
   - {name: active_users_baseline, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: active_users_baseline}]}, datatype: Decimal, description: The same for the 28 days ending 84 days earlier.}
   - {name: usage_change_ratio, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: usage_change_ratio}]}, datatype: Decimal, description: recent / baseline - 1. Do not sum.}
   - {name: usage_trend, expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: usage_trend}]}, dimension: {}, datatype: String, description: 'up, stable, down (20% threshold) or unknown.'}
+- name: dim_date
+  source: dim_date
+  description: One row per calendar day, 1 December 2024 to 30 November 2026. Monthly
+    facts join on their month = date_day (the 1st).
+  primary_key: [date_day]
+  fields:
+  - name: date_day
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: date_day}]}
+    dimension: {}
+    description: Calendar day.
+    datatype: Date
+  - name: month_start
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: month_start}]}
+    dimension: {}
+    description: First day of the month.
+    datatype: Date
+  - name: month_end
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: month_end}]}
+    dimension: {}
+    description: Last day of the month.
+    datatype: Date
+  - name: year
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: year}]}
+    dimension: {}
+  - name: quarter
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: quarter}]}
+    dimension: {}
+  - name: month_number
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: month_number}]}
+    dimension: {}
+  - name: month_name
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: month_name}]}
+    dimension: {}
+    datatype: String
+  - name: is_weekend
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: is_weekend}]}
+    dimension: {}
+    datatype: Boolean
+- name: fct_mrr_currency
+  source: fct_mrr_currency
+  description: |
+    One row per month and currency (EUR, USD, GBP, CHF), January 2025 to November 2026.
+    1. mrr = EUR MRR of fct_mrr_monthly x the rate of the last day of the month (last published on or before it).
+    2. previous_mrr = previous month end's EUR MRR x previous month end's rate.
+    3. customer_change = change in EUR MRR x previous month end's rate.
+    4. fx_change = the rest of mrr - previous_mrr. It is 0 for EUR.
+    5. Subscriptions are billed in EUR, so this is EUR revenue translated, not money billed in other currencies.
+  primary_key: [month, currency_code]
+  ai_context:
+    instructions: Grain is month x currency. Always filter or group by currency_code.
+    examples: [MRR in USD by month, "Did USD MRR move because of customers or the exchange rate?"]
+  fields:
+  - name: month
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: month}]}
+    dimension: {}
+    description: First day of the month.
+    datatype: Date
+  - name: currency_code
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: currency_code}]}
+    dimension: {}
+    description: EUR, USD, GBP or CHF. Never add amounts across currencies.
+    datatype: String
+  - name: mrr_eur
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: mrr_eur}]}
+    description: Month-end MRR in EUR.
+    datatype: Float
+  - name: previous_mrr_eur
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: previous_mrr_eur}]}
+    description: Previous month-end MRR in EUR.
+    datatype: Float
+  - name: per_eur
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: per_eur}]}
+    description: Units of the currency for 1 EUR at this month end.
+    datatype: Float
+  - name: previous_per_eur
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: previous_per_eur}]}
+    description: The same at the previous month end.
+    datatype: Float
+  - name: rate_date
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: rate_date}]}
+    dimension: {}
+    description: Day the month-end rate was published.
+  - name: mrr
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: mrr}]}
+    description: Month-end MRR in currency_code.
+    datatype: Float
+  - name: previous_mrr
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: previous_mrr}]}
+    description: Previous month-end MRR in currency_code, at that month's rate.
+    datatype: Float
+  - name: customer_change
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: customer_change}]}
+    description: Change caused by customers, in currency_code.
+    datatype: Float
+  - name: fx_change
+    expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: fx_change}]}
+    description: Change caused by the exchange rate, in currency_code.
+    datatype: Float
+relationships:
+- {name: mrr_monthly_to_date, from: fct_mrr_monthly, to: dim_date, from_columns: [month], to_columns: [date_day]}
+- {name: mrr_currency_to_date, from: fct_mrr_currency, to: dim_date, from_columns: [month], to_columns: [date_day]}
 metrics:
 - name: mrr
   expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: SUM(fct_mrr_monthly.mrr_eur)}]}
@@ -66,3 +172,23 @@ metrics:
 - name: churned_customers
   expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: "COUNT(DISTINCT CASE WHEN fct_mrr_monthly.movement = 'churn' THEN fct_mrr_monthly.customer_id END)"}]}
   datatype: Integer
+- name: mrr_converted
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: "CASE WHEN COUNT(DISTINCT fct_mrr_currency.currency_code) = 1 THEN SUM(fct_mrr_currency.mrr) END"}]}
+  description: Month-end MRR at the month-end rate. Group or filter by month and by one currency_code.
+  datatype: Decimal
+- name: previous_mrr_converted
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: "CASE WHEN COUNT(DISTINCT fct_mrr_currency.currency_code) = 1 THEN SUM(fct_mrr_currency.previous_mrr) END"}]}
+  description: Previous month-end MRR at the previous month-end rate. Group or filter by month and by one currency_code.
+  datatype: Decimal
+- name: mrr_change_converted
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: "CASE WHEN COUNT(DISTINCT fct_mrr_currency.currency_code) = 1 THEN SUM(fct_mrr_currency.mrr - fct_mrr_currency.previous_mrr) END"}]}
+  description: customer_change + fx_change. Filter or group by currency_code.
+  datatype: Decimal
+- name: customer_change
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: "CASE WHEN COUNT(DISTINCT fct_mrr_currency.currency_code) = 1 THEN SUM(fct_mrr_currency.customer_change) END"}]}
+  description: Change caused by customers (EUR change at last month's rate). Filter or group by currency_code.
+  datatype: Decimal
+- name: fx_change
+  expression: {nonportable_dialects: [{dialect: ANSI_SQL, expression: "CASE WHEN COUNT(DISTINCT fct_mrr_currency.currency_code) = 1 THEN SUM(fct_mrr_currency.fx_change) END"}]}
+  description: Change caused by the exchange rate. Filter or group by currency_code.
+  datatype: Decimal

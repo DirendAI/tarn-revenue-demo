@@ -1,0 +1,35 @@
+name: dim_date
+layer: marts
+materialization: table
+description: One row per calendar day, 1 December 2024 to 30 November 2026. Monthly facts join on their month = date_day (the 1st).
+sql: |
+  select
+    cast(d as date) as date_day,
+    cast(date_trunc('month', d) as date) as month_start,
+    last_day(cast(d as date)) as month_end,
+    cast(year(d) as integer) as year,
+    cast(quarter(d) as integer) as quarter,
+    cast(month(d) as integer) as month_number,
+    monthname(d) as month_name,
+    isodow(d) > 5 as is_weekend
+  from generate_series(timestamp '2024-12-01', timestamp '2026-11-30', interval 1 day) t(d)
+column_descriptions:
+  date_day: Calendar day.
+  month_start: First day of the month.
+  month_end: Last day of the month.
+tests:
+  - {test: unique, column: date_day}
+  - {test: not_null, column: date_day}
+custom_tests:
+  - name: no_missing_days
+    sql: |
+      select count(*) as n from {{ ref('dim_date') }}
+      having count(*) <> max(date_day) - min(date_day) + 1
+  - name: every_fact_month_is_in_dim_date
+    sql: |
+      select f.month from (
+        select month from {{ ref('fct_mrr_monthly') }}
+        union all select month from {{ ref('fct_mrr_currency') }}
+      ) f
+      left join {{ ref('dim_date') }} d on d.date_day = f.month
+      where d.date_day is null

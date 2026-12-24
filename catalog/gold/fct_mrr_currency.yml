@@ -1,0 +1,83 @@
+name: fct_mrr_currency
+layer: marts
+materialization: table
+description: |
+  One row per month and currency (EUR, USD, GBP, CHF), January 2025 to November 2026.
+  1. mrr = EUR MRR of fct_mrr_monthly x the rate of the last day of the month (last published on or before it).
+  2. previous_mrr = previous month end's EUR MRR x previous month end's rate.
+  3. customer_change = change in EUR MRR x previous month end's rate.
+  4. fx_change = the rest of mrr - previous_mrr. It is 0 for EUR.
+  5. Subscriptions are billed in EUR, so this is EUR revenue translated, not money billed in other currencies.
+sql: |
+  with eur as (
+    select month, sum(mrr_eur) as mrr_eur, sum(previous_mrr_eur) as previous_mrr_eur
+    from {{ ref('fct_mrr_monthly') }}
+    group by 1
+  ),
+  converted as (
+    select
+      e.month, r.currency_code, e.mrr_eur, e.previous_mrr_eur,
+      r.per_eur, p.per_eur as previous_per_eur, r.rate_date,
+      e.mrr_eur * r.per_eur as mrr,
+      e.previous_mrr_eur * p.per_eur as previous_mrr,
+      (e.mrr_eur - e.previous_mrr_eur) * p.per_eur as customer_change
+    from eur e
+    join {{ tarn_silver('int_fx_rates_daily') }} r on r.date_day = last_day(e.month)
+    join {{ tarn_silver('int_fx_rates_daily') }} p
+      on p.currency_code = r.currency_code and p.date_day = e.month - 1
+  )
+  select *, mrr - previous_mrr - customer_change as fx_change
+  from converted
+column_descriptions:
+  month: First day of the month.
+  currency_code: 'EUR, USD, GBP or CHF. Never add amounts across currencies.'
+  per_eur: Units of the currency for 1 EUR at this month end.
+  previous_per_eur: The same at the previous month end.
+  rate_date: Day the month-end rate was published.
+  mrr_eur: Month-end MRR in EUR.
+  previous_mrr_eur: Previous month-end MRR in EUR.
+  mrr: Month-end MRR in currency_code.
+  previous_mrr: Previous month-end MRR in currency_code, at that month's rate.
+  customer_change: Change caused by customers, in currency_code.
+  fx_change: Change caused by the exchange rate, in currency_code.
+tests:
+  - {test: not_null, column: month}
+  - {test: not_null, column: mrr}
+  - {test: not_null, column: fx_change}
+  - {test: accepted_values, column: currency_code, values: [EUR, USD, GBP, CHF]}
+custom_tests:
+  - name: four_currencies_every_month
+    sql: |
+      with expected as (
+        select cast(m as date) as month, c as currency_code
+        from generate_series(timestamp '2025-01-01', timestamp '2026-11-01', interval 1 month) t(m)
+        cross join (values ('EUR'), ('USD'), ('GBP'), ('CHF')) v(c)
+      ),
+      actual as (
+        select month, currency_code, count(*) as n from {{ ref('fct_mrr_currency') }} group by 1, 2
+      )
+      select * from expected e full join actual a using (month, currency_code)
+      where a.n is distinct from 1 or not exists (
+        select 1 from expected x where x.month = a.month and x.currency_code = a.currency_code
+      )
+  - name: eur_matches_fct_mrr_monthly
+    sql: |
+      with t as (select month, sum(mrr_eur) as mrr from {{ ref('fct_mrr_monthly') }} group by 1)
+      select * from t
+      left join {{ ref('fct_mrr_currency') }} c on c.month = t.month and c.currency_code = 'EUR'
+      where c.mrr is null or abs(c.mrr - t.mrr) > 0.01 or abs(c.fx_change) > 0.01
+  - name: changes_bridge_previous_to_current
+    sql: |
+      select * from {{ ref('fct_mrr_currency') }}
+      where abs(previous_mrr + customer_change + fx_change - mrr) > 0.01
+  - name: previous_mrr_is_last_months_mrr
+    sql: |
+      select * from (
+        select *, lag(mrr) over (partition by currency_code order by month) as last_mrr
+        from {{ ref('fct_mrr_currency') }}
+      ) where abs(previous_mrr - last_mrr) > 0.01
+  - name: split_follows_the_definition
+    sql: |
+      select * from {{ ref('fct_mrr_currency') }}
+      where abs(customer_change - (mrr_eur - previous_mrr_eur) * previous_per_eur) > 0.01
+        or abs(fx_change - mrr_eur * (per_eur - previous_per_eur)) > 0.01

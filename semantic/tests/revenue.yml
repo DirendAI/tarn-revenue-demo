@@ -1,4 +1,40 @@
 tests:
+# USD per EUR (ECB): 1.1172 on 2026-10-30, 1.0894 on 2026-11-30; EUR MRR 111999 -> 101106.
+- name: november_2026_usd_split
+  query:
+    metrics: [mrr_converted, previous_mrr_converted, mrr_change_converted, customer_change, fx_change]
+    filters:
+    - {field: fct_mrr_currency.month, op: "=", value: "2026-11-01"}
+    - {field: fct_mrr_currency.currency_code, op: "=", value: USD}
+  expect:
+    rows: [[110144.8764, 125125.2828, -14980.4064, -12169.6596, -2810.7468]]
+- name: eur_converted_equals_mrr_by_dim_date
+  query:
+    metrics: [mrr_converted, fx_change]
+    dimensions: [dim_date.date_day]
+    filters: [{field: fct_mrr_currency.currency_code, op: "=", value: EUR}]
+  expect:
+    sql: select month, sum(mrr_eur), 0.0 from fct_mrr_monthly group by month
+- name: mrr_joins_dim_date
+  query:
+    metrics: [mrr]
+    dimensions: [dim_date.year, dim_date.month_number]
+  expect:
+    sql: select year(month), month(month), sum(mrr_eur) from fct_mrr_monthly group by all
+- name: split_by_currency_and_year
+  query:
+    metrics: [customer_change, fx_change]
+    dimensions: [fct_mrr_currency.currency_code, dim_date.year]
+  expect:
+    sql: >-
+      select currency_code, year(month), sum((mrr_eur - previous_mrr_eur) * previous_per_eur),
+      sum(mrr_eur * (per_eur - previous_per_eur)) from fct_mrr_currency group by all
+- name: mixed_currencies_return_nothing
+  query:
+    metrics: [mrr_converted, fx_change]
+    filters: [{field: fct_mrr_currency.month, op: "=", value: "2026-11-01"}]
+  expect:
+    rows: [[null, null]]
 - name: november_2026_bridge
   description: The five November cancellations in the billing export total 8790; the two Enterprise to Business moves 3600.
   query:
