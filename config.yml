@@ -6,11 +6,11 @@ connections:
   billing_files:
     name: billing_files
     type: csv
-    connection: {path: "${PWD}/exports/billing"}
+    connection: {path: "${PWD}/demo/exports/billing"}
   crm_files:
     name: crm_files
     type: csv
-    connection: {path: "${PWD}/exports/crm"}
+    connection: {path: "${PWD}/demo/exports/crm"}
   app_pg:
     name: app_pg
     type: postgres

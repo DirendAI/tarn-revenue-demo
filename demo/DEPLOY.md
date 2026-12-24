@@ -29,7 +29,7 @@ gcloud services enable run.googleapis.com artifactregistry.googleapis.com
 gcloud artifacts repositories create demo --repository-format=docker --location=$REGION
 gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
 
-docker build --secret id=github_token,env=GITHUB_TOKEN -t $IMAGE .
+docker build -f demo/Dockerfile --secret id=github_token,env=GITHUB_TOKEN -t $IMAGE .
 docker push $IMAGE
 
 gcloud run deploy revenue-mcp --image $IMAGE --region $REGION \
@@ -70,4 +70,4 @@ minute. Keep that high: everyone who connects from claude.ai shares
 - **Update:** `git pull`, then run the build, push and deploy commands again.
 - **Take it offline:** `gcloud run services delete revenue-mcp --region europe-west1`
 - **New numbers:** after running the pipeline again, copy
-  the three tables: `cp -r lake/gold/. gold/`
+  the three tables: `cp -r lake/gold/. demo/gold/`

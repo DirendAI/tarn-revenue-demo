@@ -1,5 +1,5 @@
 # The app's database: Postgres 16 on localhost:5439, loaded from app/*.csv on
-# first start. `docker compose down -v` removes it again.
+# first start. `docker compose -f demo/docker-compose.yml down -v` removes it.
 services:
   app:
     image: postgres:16
