@@ -42,8 +42,9 @@ pipelines:
   - {name: cancellations, source: crm, write_disposition: replace}
   - {name: workspaces, source: app, write_disposition: replace}
   - {name: daily_activity, source: app, write_disposition: replace}
-silver: {source_pipeline: bronze, models: []}
-gold: {models: []}
+# models are in catalog/silver and catalog/gold; tarn needs both sections to load them
+silver: {source_pipeline: bronze}
+gold: {}
 schedule: null
 alerts: null
 environments: null
